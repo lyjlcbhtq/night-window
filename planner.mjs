@@ -3,7 +3,7 @@ import { drawChart, chartFraction } from './chart.mjs';
 
 const $ = id => document.getElementById(id);
 const form = $('controls'), chart = $('chart'), cursor = $('cursor');
-const HOUR = 3600000, MINUTE = 60000;
+const MINUTE = 60000;
 const utc = (ms) => new Date(Math.round(ms/MINUTE)*MINUTE).toISOString().slice(11,16);
 const local = (ms, site) => formatLocal(Math.round(ms/MINUTE)*MINUTE,site).slice(5);
 let plan, peer=null, trace=[], revision=0, briefRequest=null, network;
@@ -64,7 +64,7 @@ function showTrace(entries){
 function moduleForNetwork(){return network??=import('./runtime/night-window.mjs').catch(e=>{network=null;throw e});}
 function resetBrief() {briefRequest?.abort();briefRequest=null;$('brief').disabled=false;$('cancel').hidden=true;$('brief-text').hidden=true;}
 async function refresh(){
-  const now=++revision;resetBrief();$('network-status').textContent='';$('error').hidden=true;
+  const now=++revision;resetBrief();$('network-status').textContent='';$('calendar-status').textContent='';$('error').hidden=true;
   if(!controlsValid()){$('error').textContent='Choose a valid UTC date from 1901 through 2099.';$('error').hidden=false;return;}
   const v=options();
   const qs=new URLSearchParams({a:v.siteA,b:v.siteB,date:v.date,depth:String(v.threshold)});history.replaceState(null,'','?'+qs+location.hash);
@@ -96,11 +96,11 @@ $('export').onclick=()=>{
     'UID:'+plan.date+'-'+plan.a.id+'-'+plan.b.id+'-'+plan.thresholdA+'@night-window','DTSTAMP:'+iso(Date.now()),
     'DTSTART:'+iso(w.start),'DTEND:'+iso(w.end),'SUMMARY:'+title,'DESCRIPTION:Shared solar darkness. Check local weather and moonlight.',
     'END:VEVENT','END:VCALENDAR',''].join('\r\n');
-  const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='night-window-'+plan.date+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='night-window-'+plan.date+'.ics';a.click();$('calendar-status').textContent='Calendar file ready · '+a.download;setTimeout(()=>URL.revokeObjectURL(url),2000);
 };
 $('peer-settings').ontoggle=async()=>{
   if(!$('peer-settings').open)return;
-  try{const {PEER}=await moduleForNetwork();$('peer-help').textContent='Allow '+PEER.origin+' to supply its public agent definition? Only the definition is fetched. Your observing plan stays on this device.';}catch(e){$('network-status').textContent=e.message}
+  try{const {PEER}=await moduleForNetwork();$('peer-help').textContent='Load the Twilight Field Guide from '+PEER.base+'? The browser fetches public network files. Your observing plan stays on this device.';}catch(e){$('network-status').textContent=e.message}
 };
 $('peer').onclick=async()=>{
   const btn=$('peer');btn.disabled=true;
@@ -112,11 +112,11 @@ $('brief').onclick=async()=>{
   const request=new AbortController();briefRequest=request;$('cancel').hidden=false;$('brief').disabled=true;
   $('network-status').textContent='Preparing local inference…';
   try{
-    const api=await moduleForNetwork();const result=await api.generateBrief({plan,trace},{approved:true,signal:request.signal,onProgress:f=>{if(briefRequest===request)$('network-status').textContent='Loading the local model · '+Math.round(100*f)+'%';}});
+    const api=await moduleForNetwork();const result=await api.generateBrief({plan,trace},{approved:true,signal:request.signal,onProgress:f=>{if(briefRequest===request)$('network-status').textContent=f===1?'Checking weights and selecting a field note…':'Loading the local model · '+Math.round(100*f)+'%';}});
     if(briefRequest!==request)return;
-    $('brief-text').textContent=result.text;$('brief-text').hidden=false;$('network-status').textContent='Generated on this device · '+result.model;
-  }catch(e){if(briefRequest===request)$('network-status').textContent=request.signal.aborted?'Generation cancelled.':'Brief unavailable. '+e.message;}
+    $('brief-text').textContent=result.text;$('brief-text').hidden=false;$('network-status').textContent='Field note selected on this device · '+result.model;
+  }catch(e){if(briefRequest===request)$('network-status').textContent=request.signal.aborted?'Selection cancelled.':'Field note unavailable. '+e.message;}
   finally{if(briefRequest===request){briefRequest=null;$('brief').disabled=false;$('cancel').hidden=true;}}
 };
-$('cancel').onclick=()=>{resetBrief();$('network-status').textContent='Generation cancelled.';};
+$('cancel').onclick=()=>{resetBrief();$('network-status').textContent='Selection cancelled.';};
 refresh();

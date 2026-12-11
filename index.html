@@ -27,14 +27,14 @@
     </section>
     <section class="result" aria-labelledby="result-heading"><div><p class="eyebrow"><span class="orb" aria-hidden="true"></span> Shared darkness</p><h2 id="result-heading">Best window</h2>
       <div class="duration" id="duration">—</div><p class="utcspan" id="utcspan">Calculating solar crossings…</p></div>
-      <div id="local-times"></div><div class="actions"><button id="export" type="button">Save calendar event <span aria-hidden="true">↗</span></button><button id="next" type="button" class="subtle">Find next window</button></div>
+      <div id="local-times"></div><div class="actions"><button id="export" type="button">Save calendar event <span aria-hidden="true">↗</span></button><button id="next" type="button" class="subtle">Find next window</button></div><p id="calendar-status" role="status"></p>
     </section>
   </div>
   <section id="all-windows" hidden><h2>All windows that day</h2><ul id="window-list"></ul></section>
-  <section class="network" id="network" aria-labelledby="network-heading"><div class="description"><p class="eyebrow">Open agentic web</p><h2 id="network-heading">At the observing desk</h2><p>Inspect the agents’ work, invite a second site to review the plan, or generate a short observing brief on this device.</p><a class="textlink" href="agent-manifest.json">Public agent manifest ↗</a></div>
+  <section class="network" id="network" aria-labelledby="network-heading"><div class="description"><p class="eyebrow">Open agentic web</p><h2 id="network-heading">At the observing desk</h2><p>Follow the solar calculation, invite a second site to interpret the window, or let a local model choose an observing note.</p><a class="textlink" href="agent-manifest.json">Public agent manifest ↗</a></div>
     <div class="network-panel"><div id="trace" aria-label="Execution trace"></div>
       <details id="peer-settings"><summary>Invite the peer network</summary><p id="peer-help">The browser will fetch the peer’s public network definition. Your selected cities and times stay on this device.</p><button class="secondary" id="peer" type="button">Allow this peer</button></details>
-      <details><summary>Generate an observing brief</summary><p id="model-help">A small language model runs in this browser. The first run downloads about 101 MiB. The planner and calendar work without it.</p><button class="secondary" id="brief" type="button">Load model and generate</button><button class="subtle" id="cancel" type="button" hidden>Cancel</button></details>
+      <details><summary>Choose a field note with AI</summary><p id="model-help">Two agents use a small model to select a prepared observing note. Each run downloads about 101 MiB of weights from Hugging Face and runs on this device. The planner and calendar work independently.</p><button class="secondary" id="brief" type="button">Load model and select a note</button><button class="subtle" id="cancel" type="button" hidden>Cancel</button></details>
       <p role="status" id="network-status" class="network-status"></p><p id="brief-text" hidden></p>
     </div>
   </section>

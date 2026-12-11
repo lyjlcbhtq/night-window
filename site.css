@@ -1,4 +1,5 @@
 @font-face{font-family:DM;src:url(assets/dm-sans.woff2) format("woff2");font-display:swap}
+#calendar-status{font-size:12px;color:#35554c}#calendar-status:empty{display:none}
 @font-face{font-family:CG;src:url(assets/cormorant-italic.woff2) format("woff2");font-style:italic;font-display:swap}
 :root{color-scheme:light;--ink:#142d35;--muted:#516267;--cream:#f6f3e9;--line:#c9cdc2;--amber:#f0b875;--aqua:#83d2c9;--night:#101c29;--copper:#986134;font-family:DM,"Segoe UI",sans-serif;color:var(--ink);background:var(--cream)}
 *{box-sizing:border-box}body{margin:0}a{color:inherit}button,input,select{font:inherit;color:inherit}button,summary,select{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #ac641e;outline-offset:4px}button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}

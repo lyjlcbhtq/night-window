@@ -1,5 +1,6 @@
 import { validate_network } from './vendor/nsdeploy/validation.gen.mjs';
 import { find_front_man } from './vendor/nsdeploy/graph.gen.mjs';
+import { registerActions } from './site-actions.mjs';
 
 const BASE = new URL('../', import.meta.url);
 const ORIGIN = 'https://raw.githubusercontent.com';
@@ -97,23 +98,18 @@ export async function planWithTrace({date,siteA,siteB,threshold}, {planDay}, {pe
   const trace = [];
   let plan, peerNote = null;
   const add = (agent,tool,detail,origin=BASE.origin) => trace.push({agent,tool,detail,origin});
-  const actions = new Map([
-    ['calculate_darkness', agent => {
-      plan = planDay(date,siteA,siteB,threshold);
-      add(agent,'calculate_darkness',plan.darkA.length + ' + ' + plan.darkB.length + ' local intervals.');
-    }],
-    ['read_overlap', agent => {
-      if (!plan) throw Error('Missing solar calculation.');
-      add(agent,'read_overlap',plan.shared.length + ' shared intervals.');
-    }],
-  ]);
+  const actions = new Map();
+  registerActions({register:action=>actions.set(action.name,action)}, (...args)=>plan??=planDay(...args));
   function runLocal(name) {
     const node = network.nodes.get(name);
     add(name,'agent',node.function.description);
     if (node.site_action) {
       const action = actions.get(node.site_action);
       if (!action) throw Error('Unknown local site action.');
-      action(name);
+      const values=action.execute({date,siteA,siteB,threshold});
+      const detail=values.shared ? values.shared.length+' shared intervals.' :
+        values.darkA.length+' + '+values.darkB.length+' local intervals.';
+      add(name,action.name,detail);
     }
     for (const ref of node.tools) {
       if (ref !== PEER_BASE + PEER.name) {runLocal(ref); continue;}
@@ -144,6 +140,8 @@ export async function generateBrief({plan}, {approved, onProgress, signal} = {})
   if (approved !== true) throw Error('Model download and inference require approval.');
   if (inferring) throw Error('Another local briefing is running.');
   if (!plan || !Number.isFinite(plan.totalMinutes)) throw Error('Calculate an observing plan first.');
+  const timeout = AbortSignal.timeout(180000);
+  signal = signal ? AbortSignal.any([signal,timeout]) : timeout;
   inferring = true;
   let engine;
   try {
@@ -157,33 +155,63 @@ export async function generateBrief({plan}, {approved, onProgress, signal} = {})
     if (response.headers.has('content-length') && Number(response.headers.get('content-length')) !== MODEL.bytes)
       throw Error('Model length did not match the pinned release.');
     const bytes = new Uint8Array(MODEL.bytes);
-    let offset = 0; const reader = response.body.getReader();
+    let offset = 0, reported = -1; const reader = response.body.getReader();
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) break;
       if (offset + chunk.value.length > bytes.length) {await reader.cancel();throw Error('Unexpected model length.');}
       bytes.set(chunk.value,offset); offset += chunk.value.length;
-      onProgress?.(offset / MODEL.bytes);
+      const percent = Math.floor(100 * offset / MODEL.bytes);
+      if(percent !== reported) {reported=percent;onProgress?.(percent/100);}
     }
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), n=>n.toString(16).padStart(2,'0')).join('');
     if (offset !== bytes.length || digest !== MODEL.sha256) throw Error('Model integrity check failed.');
     signal?.throwIfAborted();
     engine = new Wllama({'single-thread/wllama.wasm':new URL('./vendor/wllama/wllama.wasm',import.meta.url).href},{suppressNativeLog:true});
     await engine.loadModel([new Blob([bytes])],{n_ctx:384,n_threads:1,n_batch:64});
-    const messages = (node,input) => [
-      {role:'system',content:node.instructions},
-      {role:'user',content:input},
+    // A 135M model can invent times or weather when asked for free-form prose.
+    // Let it choose among vetted, applicable observing notes; it cannot change the calculation.
+    const select = async (agent, question, options) => {
+      const prompt = await engine.formatChat([
+        {role:'system',content:agent.instructions+' Choose the most useful option. Output only A or B.'},
+        {role:'user',content:question+'\nA. '+options[0]+'\nB. '+options[1]},
+      ],true);
+      const tokens = await engine.tokenize(prompt,true);
+      if(tokens.length >= 384) throw Error('Model prompt exceeds the local context budget.');
+      await engine.kvClear();
+      await engine.decode(tokens,{abortSignal:signal});
+      // Compare the actual next-token probabilities for the two legal responses.
+      // Both the plain letter and the single token with a leading space count.
+      const predictions = await engine.getLogits(-1);
+      const scores = [];
+      for(const label of ['A','B']) {
+        const ids = new Set();
+        for(const spelling of [label,' '+label]) {
+          const idsForSpelling = await engine.tokenize(spelling,false);
+          if(idsForSpelling.length === 1) ids.add(idsForSpelling[0]);
+        }
+        scores.push(predictions.reduce((sum,prediction)=>sum+(ids.has(prediction.token)?prediction.p:0),0));
+      }
+      if(!(scores[0]+scores[1]>0)) throw Error('The local model produced no usable option scores.');
+      return scores[0]>=scores[1]?0:1;
+    };
+    const minutes = Math.round(plan.totalMinutes);
+    const facts = 'Solar calculation: '+minutes+' shared minutes across '+plan.shared.length+' intervals.';
+    const shared = plan.shared.length > 0;
+    const themes = shared ? ['Preparation','Comparison'] : ['Handoff','Rescheduling'];
+    const notes = shared ? [
+      ['Agree on a target and exposure settings before the shared window opens.','Prepare a short target list and allow time to set up both instruments.'],
+      ['Record times in UTC so the two observing logs can be compared.','Compare one target with the same filters at both sites.'],
+    ] : [
+      ['Pass the observing log to the second club after the first club finishes.','Use separate local nights and compare the observations afterward.'],
+      ['Try another UTC date or a different station pairing.','Review both darkness curves before choosing a replacement date.'],
     ];
-    const options = {nPredict:40,sampling:{temp:0},abortSignal:signal};
-    const facts = 'Shared darkness: ' + Math.round(plan.totalMinutes) + ' minutes. Shared intervals: ' + plan.shared.length +
-      '. Write a single practical sentence. Do not supply times or invent weather.';
     signal?.throwIfAborted();
-    const draft = await engine.createChatCompletion(messages(network.nodes.get('overlap_reader'),facts), options);
+    const theme = await select(network.nodes.get('overlap_reader'),facts+' Choose a planning priority.',themes);
     signal?.throwIfAborted();
-    const text = await engine.createChatCompletion(messages(network.nodes.get(network.front),facts+' An observing assistant suggested: '+draft.slice(0,210)),options);
+    const choice = await select(network.nodes.get(network.front),facts+' Priority: '+themes[theme]+'. Choose a field note.',notes[theme]);
     signal?.throwIfAborted();
-    if (!text.trim()) throw Error('The local model returned an empty briefing.');
-    return {text:text.trim(),model:MODEL.name};
+    return {text:notes[theme][choice],model:MODEL.name,selection:[theme,choice]};
   } finally {
     try {if(engine) await engine.exit();} finally {inferring=false;}
   }

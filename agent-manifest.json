@@ -46,6 +46,7 @@
   },
   "actions": {
     "version": 1,
+    "module": "./runtime/site-actions.mjs",
     "agentTools": [
       "calculate_darkness",
       "read_overlap"
