@@ -112,7 +112,7 @@ $('brief').onclick=async()=>{
   const request=new AbortController();briefRequest=request;$('cancel').hidden=false;$('brief').disabled=true;
   $('network-status').textContent='Preparing local inference…';
   try{
-    const api=await moduleForNetwork();const result=await api.generateBrief({plan,trace},{approved:true,signal:request.signal,onProgress:f=>{if(briefRequest===request)$('network-status').textContent=f===1?'Checking weights and selecting a field note…':'Loading the local model · '+Math.round(100*f)+'%';}});
+    const api=await moduleForNetwork();const result=await api.generateBrief({plan,trace},{approved:true,modelFile:$('model-file').files[0],signal:request.signal,onProgress:f=>{if(briefRequest===request)$('network-status').textContent=f===1?'Checking weights and selecting a field note…':'Loading the local model · '+Math.round(100*f)+'%';}});
     if(briefRequest!==request)return;
     $('brief-text').textContent=result.text;$('brief-text').hidden=false;$('network-status').textContent='Field note selected on this device · '+result.model;
   }catch(e){if(briefRequest===request)$('network-status').textContent=request.signal.aborted?'Selection cancelled.':'Field note unavailable. '+e.message;}

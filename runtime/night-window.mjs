@@ -136,10 +136,12 @@ export async function planWithTrace({date,siteA,siteB,threshold}, {planDay}, {pe
 }
 
 let inferring = false;
-export async function generateBrief({plan}, {approved, onProgress, signal} = {}) {
+export async function generateBrief({plan}, {approved, modelFile, onProgress, signal} = {}) {
   if (approved !== true) throw Error('Model download and inference require approval.');
   if (inferring) throw Error('Another local briefing is running.');
   if (!plan || !Number.isFinite(plan.totalMinutes)) throw Error('Calculate an observing plan first.');
+  if (modelFile != null && (!(modelFile instanceof Blob) || modelFile.size !== MODEL.bytes))
+    throw Error('Choose the pinned 105,454,144-byte SmolLM2 GGUF. This file has a different size.');
   const timeout = AbortSignal.timeout(180000);
   signal = signal ? AbortSignal.any([signal,timeout]) : timeout;
   inferring = true;
@@ -147,16 +149,21 @@ export async function generateBrief({plan}, {approved, onProgress, signal} = {})
   try {
     const network = await localNetwork();
     signal?.throwIfAborted();
-    const [{ Wllama }, response] = await Promise.all([
-      import('./vendor/wllama/index.mjs'),
-      fetch(MODEL.url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),
-    ]);
-    if (!response.ok) throw Error('Local model download failed (HTTP ' + response.status + ').');
-    if (response.headers.has('content-length') && Number(response.headers.get('content-length')) !== MODEL.bytes)
-      throw Error('Model length did not match the pinned release.');
+    const { Wllama } = await import('./vendor/wllama/index.mjs');
+    let source;
+    if(modelFile) {
+      source=modelFile.stream();
+    } else {
+      const response = await fetch(MODEL.url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal});
+      if (!response.ok) throw Error('Local model download failed (HTTP ' + response.status + ').');
+      if (response.headers.has('content-length') && Number(response.headers.get('content-length')) !== MODEL.bytes)
+        throw Error('Model length did not match the pinned release.');
+      source=response.body;
+    }
     const bytes = new Uint8Array(MODEL.bytes);
-    let offset = 0, reported = -1; const reader = response.body.getReader();
+    let offset = 0, reported = -1; const reader = source.getReader();
     while (true) {
+      if(signal.aborted){await reader.cancel();signal.throwIfAborted();}
       const chunk = await reader.read();
       if (chunk.done) break;
       if (offset + chunk.value.length > bytes.length) {await reader.cancel();throw Error('Unexpected model length.');}

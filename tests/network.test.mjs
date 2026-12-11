@@ -30,6 +30,7 @@ test('the local planner and consented remote graph use only declared read-only a
     await assert.rejects(loadPeer({approvedOrigin:origin}),/not approved/);
   }
   await assert.rejects(generateBrief({},{approved:false}),/approval/);
+  await assert.rejects(generateBrief({plan:{totalMinutes:1}},{approved:true,modelFile:new Blob(['wrong'])}),/different size/);
   assert.equal(calls.length,0);
   const run=await planWithTrace(selection,{planDay});
   assert.deepEqual(run.plan,planDay(selection.date,selection.siteA,selection.siteB,-18));
