@@ -1,0 +1,14 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "twilight_field_guide",
+      "front_man": "field_editor",
+      "url": "twilight_field_guide",
+      "aliases": [
+        "twilight_field_guide"
+      ]
+    }
+  ],
+  "imports": []
+}

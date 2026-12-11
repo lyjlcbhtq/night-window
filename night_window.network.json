@@ -1,0 +1,79 @@
+{
+  "metadata": {
+    "name": "night_window",
+    "description": "Plan a shared observing night.",
+    "front_man": "coordinator"
+  },
+  "llm_config": {
+    "model_name": "SmolLM2-135M-Instruct-Q4_K_M"
+  },
+  "max_steps": 8,
+  "tools": [
+    {
+      "name": "coordinator",
+      "function": {
+        "description": "Plan a shared observing night.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "instructions": "Explain the supplied overlap in plain English. Use only verified numerical facts and mention an observing caveat.",
+      "tools": [
+        "solar_reader",
+        "overlap_reader",
+        "https://raw.githubusercontent.com/lyjlcbhtq/night-window/main/peer/twilight_field_guide"
+      ]
+    },
+    {
+      "name": "solar_reader",
+      "function": {
+        "description": "Read solar darkness at two sites.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "instructions": "Use the registered calculate_darkness action for the selected date and sites.",
+      "tools": [],
+      "site_action": "calculate_darkness"
+    },
+    {
+      "name": "overlap_reader",
+      "function": {
+        "description": "Read the intersecting dark intervals.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "instructions": "Give one concise observing suggestion based on the duration. Do not invent times or weather.",
+      "tools": [],
+      "site_action": "read_overlap"
+    }
+  ]
+}

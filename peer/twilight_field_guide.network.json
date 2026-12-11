@@ -1,0 +1,77 @@
+{
+  "metadata": {
+    "name": "twilight_field_guide",
+    "description": "Interpret overlap duration.",
+    "front_man": "field_editor"
+  },
+  "llm_config": {
+    "model_name": "SmolLM2-135M-Instruct-Q4_K_M"
+  },
+  "max_steps": 8,
+  "tools": [
+    {
+      "name": "field_editor",
+      "function": {
+        "description": "Interpret overlap duration.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "instructions": "Ask duration_reader for a field note. Only the duration in minutes may be passed.",
+      "tools": [
+        "duration_reader"
+      ]
+    },
+    {
+      "name": "duration_reader",
+      "function": {
+        "description": "Read a duration-based field note.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "instructions": "Select the highest applicable minimum. Do not infer cloud cover.",
+      "tools": [],
+      "duration_bands": [
+        {
+          "minimum": 0,
+          "label": "No shared interval",
+          "advice": "Arrange consecutive local observing sessions."
+        },
+        {
+          "minimum": 1,
+          "label": "Brief handoff",
+          "advice": "Prepare instruments in advance and compare one bright target."
+        },
+        {
+          "minimum": 30,
+          "label": "Shared session",
+          "advice": "Agree on a target list and reserve time at both ends for setup."
+        },
+        {
+          "minimum": 120,
+          "label": "Long baseline",
+          "advice": "Schedule two comparison runs with a calibration break."
+        }
+      ]
+    }
+  ]
+}

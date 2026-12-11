@@ -1,0 +1,122 @@
+import { SITES, planDay, formatLocal, solarAltitude, nextOpportunity } from './astro.mjs';
+import { drawChart, chartFraction } from './chart.mjs';
+
+const $ = id => document.getElementById(id);
+const form = $('controls'), chart = $('chart'), cursor = $('cursor');
+const HOUR = 3600000, MINUTE = 60000;
+const utc = (ms) => new Date(Math.round(ms/MINUTE)*MINUTE).toISOString().slice(11,16);
+const local = (ms, site) => formatLocal(Math.round(ms/MINUTE)*MINUTE,site).slice(5);
+let plan, peer=null, trace=[], revision=0, briefRequest=null, network;
+
+for (const id of ['station-a','station-b']) {
+  for (const s of SITES) $(id).add(new Option(s.name,s.id));
+}
+const q = new URLSearchParams(location.search);
+function setSite(id,value,fallback) { $(id).value=SITES.some(s=>s.id===value)?value:fallback; }
+setSite('station-a',q.get('a'),'xiangtan');
+setSite('station-b',q.get('b'),'london');
+const today = new Date().toISOString().slice(0,10);
+$('date').value=q.get('date')||today;
+if (!$('date').validity.valid) $('date').value=today;
+if (['-6','-12','-18'].includes(q.get('depth'))) $('threshold').value=q.get('depth');
+
+function options(){return {date:$('date').value,siteA:$('station-a').value,siteB:$('station-b').value,threshold:Number($('threshold').value)};}
+function element(tag,txt,cls){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;}
+function controlsValid(){return form.checkValidity() && $('date').value!=='';}
+function displayPlot(){
+  if(!plan)return;
+  const time=plan.start+Number(cursor.value)*MINUTE;
+  drawChart(chart,plan,time);
+  const label=site=>site.name+' '+solarAltitude(time,site).toFixed(1)+'°';
+  const reading=utc(time)+' UTC · '+label(plan.a)+' / '+label(plan.b);
+  $('reading').textContent=reading;cursor.setAttribute('aria-valuetext',reading);
+}
+function showPlan(){
+  const w=plan.longest;
+  $('legend-a').textContent=plan.a.name;$('legend-b').textContent=plan.b.name;
+  $('daystamp').textContent=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(plan.start);
+  $('local-times').replaceChildren();$('duration').replaceChildren();
+  if(w){
+    const minutes=Math.round(w.minutes),hours=Math.floor(minutes/60);
+    if(hours)$('duration').append(String(hours),element('small','h '));
+    $('duration').append(minutes===0?'<1':String(minutes%60),element('small','m'));
+    const endsAtMidnight=w.end===plan.end;
+    $('utcspan').textContent=utc(w.start)+' – '+utc(w.end)+' UTC'+(endsAtMidnight?' (+1 day)':'');
+    for(const s of [plan.a,plan.b]){
+      const row=element('div',undefined,'station-time');
+      const t=element('time',local(w.start,s)+' → '+(local(w.start,s).slice(0,5)===local(w.end,s).slice(0,5)?local(w.end,s).slice(-5):local(w.end,s)));
+      t.title=s.zone;row.append(element('b',s.name),t);$('local-times').append(row);
+    }
+    cursor.value=String(Math.min(1439,Math.floor(((w.start+w.end)/2-plan.start)/MINUTE)));
+  }else{
+    $('duration').append('0',element('small','m'));
+    $('utcspan').textContent='The two stations have no shared darkness at this threshold on this UTC date.';
+  }
+  $('export').hidden=!w;$('all-windows').hidden=plan.shared.length<2;
+  $('window-list').replaceChildren(...plan.shared.map(v=>element('li',utc(v.start)+' – '+utc(v.end)+' UTC · '+Math.round(v.minutes)+' min')));
+  displayPlot();
+}
+function showTrace(entries){
+  $('trace').replaceChildren(...entries.map(item=>{
+    const step=element('div',undefined,'trace-step');step.append(element('b',item.agent||item.tool),element('small',item.detail||item.tool||''));return step;
+  }));
+}
+function moduleForNetwork(){return network??=import('./runtime/night-window.mjs').catch(e=>{network=null;throw e});}
+function resetBrief() {briefRequest?.abort();briefRequest=null;$('brief').disabled=false;$('cancel').hidden=true;$('brief-text').hidden=true;}
+async function refresh(){
+  const now=++revision;resetBrief();$('network-status').textContent='';$('error').hidden=true;
+  if(!controlsValid()){$('error').textContent='Choose a valid UTC date from 1901 through 2099.';$('error').hidden=false;return;}
+  const v=options();
+  const qs=new URLSearchParams({a:v.siteA,b:v.siteB,date:v.date,depth:String(v.threshold)});history.replaceState(null,'','?'+qs+location.hash);
+  try {plan=planDay(v.date,v.siteA,v.siteB,v.threshold);showPlan();}
+  catch(e){$('error').textContent=e.message;$('error').hidden=false;return;}
+  trace=[];showTrace([]);
+  try {
+    const api=await moduleForNetwork();
+    const result=await api.planWithTrace(v,{planDay},{peer});
+    if(now!==revision)return;
+    trace=result.trace;showTrace(trace);
+    if(result.peerNote)$('network-status').textContent=[result.peerNote.label,result.peerNote.advice].filter(Boolean).join(' · ');
+  }catch(e){if(now===revision)$('network-status').textContent='Network unavailable. Local solar calculations are shown. '+e.message;}
+}
+form.addEventListener('change',refresh);form.addEventListener('submit',e=>{e.preventDefault();refresh()});
+cursor.oninput=displayPlot;
+chart.addEventListener('pointerdown',e=>{cursor.value=String(Math.round(1439*chartFraction(chart,e.clientX)));displayPlot()});
+new ResizeObserver(displayPlot).observe(chart);
+$('next').onclick=()=>{
+  if(!controlsValid())return;
+  const v=options(), next=nextOpportunity(v.date,v.siteA,v.siteB,v.threshold,30);
+  if(next){$('date').value=next.date;refresh()}else{$('error').textContent='No shared window of at least one minute in the next 30 UTC dates.';$('error').hidden=false}
+};
+$('export').onclick=()=>{
+  const w=plan?.longest;if(!w||!controlsValid())return;
+  const iso=ms=>new Date(Math.round(ms/1000)*1000).toISOString().replace(/[-:]/g,'').replace('.000','');
+  const title='Night Window · '+plan.a.name+' and '+plan.b.name;
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Night Window//Observing Planner//EN','BEGIN:VEVENT',
+    'UID:'+plan.date+'-'+plan.a.id+'-'+plan.b.id+'-'+plan.thresholdA+'@night-window','DTSTAMP:'+iso(Date.now()),
+    'DTSTART:'+iso(w.start),'DTEND:'+iso(w.end),'SUMMARY:'+title,'DESCRIPTION:Shared solar darkness. Check local weather and moonlight.',
+    'END:VEVENT','END:VCALENDAR',''].join('\r\n');
+  const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='night-window-'+plan.date+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+$('peer-settings').ontoggle=async()=>{
+  if(!$('peer-settings').open)return;
+  try{const {PEER}=await moduleForNetwork();$('peer-help').textContent='Allow '+PEER.origin+' to supply its public agent definition? Only the definition is fetched. Your observing plan stays on this device.';}catch(e){$('network-status').textContent=e.message}
+};
+$('peer').onclick=async()=>{
+  const btn=$('peer');btn.disabled=true;
+  try{const api=await moduleForNetwork();peer=await api.loadPeer({approvedOrigin:api.PEER.origin});btn.textContent='Peer connected';await refresh();}
+  catch(e){btn.disabled=false;$('network-status').textContent='Peer unavailable. '+e.message;}
+};
+$('brief').onclick=async()=>{
+  if(!plan||!controlsValid())return;
+  const request=new AbortController();briefRequest=request;$('cancel').hidden=false;$('brief').disabled=true;
+  $('network-status').textContent='Preparing local inference…';
+  try{
+    const api=await moduleForNetwork();const result=await api.generateBrief({plan,trace},{approved:true,signal:request.signal,onProgress:f=>{if(briefRequest===request)$('network-status').textContent='Loading the local model · '+Math.round(100*f)+'%';}});
+    if(briefRequest!==request)return;
+    $('brief-text').textContent=result.text;$('brief-text').hidden=false;$('network-status').textContent='Generated on this device · '+result.model;
+  }catch(e){if(briefRequest===request)$('network-status').textContent=request.signal.aborted?'Generation cancelled.':'Brief unavailable. '+e.message;}
+  finally{if(briefRequest===request){briefRequest=null;$('brief').disabled=false;$('cancel').hidden=true;}}
+};
+$('cancel').onclick=()=>{resetBrief();$('network-status').textContent='Generation cancelled.';};
+refresh();

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "night_window": {
+      "twilight_field_guide": "https://raw.githubusercontent.com/lyjlcbhtq/night-window/main/peer/twilight_field_guide"
+    }
+  }
+}

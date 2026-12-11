@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101c29">
+  <title>Night Window · A shared sky planner</title>
+  <link rel="icon" href="assets/mark.svg"><link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><div class="wrap nav"><a class="brand" href="#planner"><img src="assets/mark.svg" width="38" height="38" alt="">Night Window</a>
+  <nav aria-label="Sections"><a href="#planner">Planner</a><a href="#network">Agent network</a><a href="#method">Method</a></nav></div></header>
+<main class="wrap" id="planner">
+  <div class="intro"><div><p class="eyebrow"><span class="spark" aria-hidden="true">✳</span> Observing almanac</p>
+  <h1>Two places. <em>One night.</em></h1><p>Find the hours when it’s dark enough for two astronomy clubs to observe together.</p></div>
+  <div class="datestamp" aria-hidden="true"><span>UTC DAY</span><b id="daystamp">—</b></div></div>
+  <form class="controls" id="controls">
+    <label><span><i class="swatch first"></i>First station</span><select id="station-a" required></select></label>
+    <label><span><i class="swatch second"></i>Second station</span><select id="station-b" required></select></label>
+    <label><span>Observing date · UTC</span><input type="date" id="date" min="1901-01-01" max="2099-12-30" required></label>
+    <label><span>Darkness threshold</span><select id="threshold"><option value="-18">Astronomical · −18°</option><option value="-12">Nautical · −12°</option><option value="-6">Civil · −6°</option></select></label>
+  </form>
+  <div id="error" class="error" role="alert" hidden></div>
+  <div class="spread">
+    <section class="chart-card" aria-labelledby="chart-heading"><header><div><p class="eyebrow">Solar altitude</p><h2 id="chart-heading">Across the meridian</h2></div><div class="legend"><span><i class="swatch first"></i><span id="legend-a">Station A</span></span><span><i class="swatch second"></i><span id="legend-b">Station B</span></span></div></header>
+      <canvas id="chart" aria-label="Solar altitude across a UTC day. The highlighted band marks the shared darkness interval; exact times are listed next to this chart."></canvas>
+      <div class="scrub"><input type="range" id="cursor" min="0" max="1439" step="1" value="1140" aria-label="Inspect time in UTC"><output id="reading" for="cursor"></output></div>
+    </section>
+    <section class="result" aria-labelledby="result-heading"><div><p class="eyebrow"><span class="orb" aria-hidden="true"></span> Shared darkness</p><h2 id="result-heading">Best window</h2>
+      <div class="duration" id="duration">—</div><p class="utcspan" id="utcspan">Calculating solar crossings…</p></div>
+      <div id="local-times"></div><div class="actions"><button id="export" type="button">Save calendar event <span aria-hidden="true">↗</span></button><button id="next" type="button" class="subtle">Find next window</button></div>
+    </section>
+  </div>
+  <section id="all-windows" hidden><h2>All windows that day</h2><ul id="window-list"></ul></section>
+  <section class="network" id="network" aria-labelledby="network-heading"><div class="description"><p class="eyebrow">Open agentic web</p><h2 id="network-heading">At the observing desk</h2><p>Inspect the agents’ work, invite a second site to review the plan, or generate a short observing brief on this device.</p><a class="textlink" href="agent-manifest.json">Public agent manifest ↗</a></div>
+    <div class="network-panel"><div id="trace" aria-label="Execution trace"></div>
+      <details id="peer-settings"><summary>Invite the peer network</summary><p id="peer-help">The browser will fetch the peer’s public network definition. Your selected cities and times stay on this device.</p><button class="secondary" id="peer" type="button">Allow this peer</button></details>
+      <details><summary>Generate an observing brief</summary><p id="model-help">A small language model runs in this browser. The first run downloads about 101 MiB. The planner and calendar work without it.</p><button class="secondary" id="brief" type="button">Load model and generate</button><button class="subtle" id="cancel" type="button" hidden>Cancel</button></details>
+      <p role="status" id="network-status" class="network-status"></p><p id="brief-text" hidden></p>
+    </div>
+  </section>
+  <footer id="method"><div><h2>Method & limits</h2><p>Night Window compares the geometric height of the Sun at two fixed coordinates over one UTC day. A dark interval begins when the Sun drops below your selected threshold. Clouds, moonlight, buildings and local terrain can still affect what you see.</p></div><div class="source-links"><a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html">NOAA solar calculations ↗</a><a href="https://aa.usno.navy.mil/faq/RST_defs">USNO twilight definitions ↗</a><a href="https://github.com/lyjlcbhtq/night-window">Source & test results ↗</a></div></footer>
+</main><script type="module" src="planner.mjs"></script></body></html>

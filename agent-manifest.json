@@ -1,0 +1,54 @@
+{
+  "brand": "Night Window",
+  "networks": [
+    {
+      "name": "night_window",
+      "front_man": "coordinator",
+      "hocon": "./night_window.network.json",
+      "description": "Plan a shared observing night."
+    }
+  ],
+  "llm_router": {
+    "mode": "browser-local-wasm",
+    "model_name": "SmolLM2-135M-Instruct-Q4_K_M",
+    "byok": false
+  },
+  "allowed_peers": [
+    "https://raw.githubusercontent.com"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": []
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "night_window",
+        "front_man": "coordinator",
+        "url": "night_window",
+        "aliases": [
+          "night_window"
+        ]
+      }
+    ],
+    "imports": [
+      {
+        "name": "twilight_field_guide",
+        "url": "https://raw.githubusercontent.com/lyjlcbhtq/night-window/main/peer/twilight_field_guide"
+      }
+    ]
+  },
+  "deployment": {
+    "mode": "static",
+    "browser_mock": false,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "calculate_darkness",
+      "read_overlap"
+    ]
+  }
+}

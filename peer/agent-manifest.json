@@ -1,0 +1,40 @@
+{
+  "brand": "Twilight Field Guide",
+  "networks": [
+    {
+      "name": "twilight_field_guide",
+      "front_man": "field_editor",
+      "hocon": "./twilight_field_guide.network.json",
+      "description": "Interpret overlap duration."
+    }
+  ],
+  "llm_router": {
+    "mode": "browser-local-wasm",
+    "model_name": "SmolLM2-135M-Instruct-Q4_K_M",
+    "byok": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": []
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "twilight_field_guide",
+        "front_man": "field_editor",
+        "url": "twilight_field_guide",
+        "aliases": [
+          "twilight_field_guide"
+        ]
+      }
+    ],
+    "imports": []
+  },
+  "deployment": {
+    "mode": "static",
+    "browser_mock": false,
+    "public_mcp_facade": false
+  }
+}

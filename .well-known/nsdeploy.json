@@ -1,0 +1,19 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "night_window",
+      "front_man": "coordinator",
+      "url": "night_window",
+      "aliases": [
+        "night_window"
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "name": "twilight_field_guide",
+      "url": "https://raw.githubusercontent.com/lyjlcbhtq/night-window/main/peer/twilight_field_guide"
+    }
+  ]
+}

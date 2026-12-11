@@ -1,0 +1,6 @@
+submission/
+__pycache__/
+*.gguf
+*.webm
+*.mp4
+node_modules/
