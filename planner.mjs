@@ -1,11 +1,10 @@
-import { SITES, planDay, formatLocal, solarAltitude, nextOpportunity } from './astro.mjs';
+import { SITES, planDay, windowLabels, searchDays, solarAltitude, nextOpportunity } from './astro.mjs';
 import { drawChart, chartFraction } from './chart.mjs';
 
 const $ = id => document.getElementById(id);
 const form = $('controls'), chart = $('chart'), cursor = $('cursor');
 const MINUTE = 60000;
-const utc = (ms) => new Date(Math.round(ms/MINUTE)*MINUTE).toISOString().slice(11,16);
-const local = (ms, site) => formatLocal(Math.round(ms/MINUTE)*MINUTE,site).slice(5);
+const utc = (ms) => new Date(Math.round(ms/1000)*1000).toISOString().slice(11,cursor.step==='1'?16:19);
 let plan, peer=null, trace=[], revision=0, briefRequest=null, network;
 
 for (const id of ['station-a','station-b']) {
@@ -16,8 +15,7 @@ function setSite(id,value,fallback) { $(id).value=SITES.some(s=>s.id===value)?va
 setSite('station-a',q.get('a'),'xiangtan');
 setSite('station-b',q.get('b'),'london');
 const today = new Date().toISOString().slice(0,10);
-$('date').value=q.get('date')||today;
-if (!$('date').validity.valid) $('date').value=today;
+$('date').value=q.get('date')??today;
 if (['-6','-12','-18'].includes(q.get('depth'))) $('threshold').value=q.get('depth');
 
 function options(){return {date:$('date').value,siteA:$('station-a').value,siteB:$('station-b').value,threshold:Number($('threshold').value)};}
@@ -36,24 +34,33 @@ function showPlan(){
   $('legend-a').textContent=plan.a.name;$('legend-b').textContent=plan.b.name;
   $('daystamp').textContent=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(plan.start);
   $('local-times').replaceChildren();$('duration').replaceChildren();
+  const labels=w && windowLabels(w);
+  cursor.step=labels?.seconds ? String(1/60) : '1';
+  cursor.max=String(1440-Number(cursor.step));
   if(w){
-    const minutes=Math.round(w.minutes),hours=Math.floor(minutes/60);
-    if(hours)$('duration').append(String(hours),element('small','h '));
-    $('duration').append(minutes===0?'<1':String(minutes%60),element('small','m'));
-    const endsAtMidnight=w.end===plan.end;
-    $('utcspan').textContent=utc(w.start)+' – '+utc(w.end)+' UTC'+(endsAtMidnight?' (+1 day)':'');
+    if(labels.seconds)$('duration').append(String(labels.amount),element('small','s'));
+    else {
+      const hours=Math.floor(labels.amount/60);
+      if(hours)$('duration').append(String(hours),element('small','h '));
+      $('duration').append(String(labels.amount%60),element('small','m'));
+    }
+    $('utcspan').textContent=labels.utc;
     for(const s of [plan.a,plan.b]){
       const row=element('div',undefined,'station-time');
-      const t=element('time',local(w.start,s)+' → '+(local(w.start,s).slice(0,5)===local(w.end,s).slice(0,5)?local(w.end,s).slice(-5):local(w.end,s)));
+      const t=element('time',labels.local(s));
       t.title=s.zone;row.append(element('b',s.name),t);$('local-times').append(row);
     }
-    cursor.value=String(Math.min(1439,Math.floor(((w.start+w.end)/2-plan.start)/MINUTE)));
+    const mid=((w.start+w.end)/2-plan.start)/MINUTE;
+    cursor.value=String(labels.seconds?mid:Math.min(1439,Math.floor(mid)));
   }else{
     $('duration').append('0',element('small','m'));
     $('utcspan').textContent='The two stations have no shared darkness at this threshold on this UTC date.';
   }
-  $('export').hidden=!w;$('all-windows').hidden=plan.shared.length<2;
-  $('window-list').replaceChildren(...plan.shared.map(v=>element('li',utc(v.start)+' – '+utc(v.end)+' UTC · '+Math.round(v.minutes)+' min')));
+  $('export').hidden=!labels?.exportable;$('all-windows').hidden=plan.shared.length<2;
+  $('window-list').replaceChildren(...plan.shared.map(v=>{
+    const label=windowLabels(v);
+    return element('li',label.utc+' · '+label.amount+(label.seconds?' s':' min'));
+  }));
   displayPlot();
 }
 function showTrace(entries){
@@ -63,13 +70,20 @@ function showTrace(entries){
 }
 function moduleForNetwork(){return network??=import('./runtime/night-window.mjs').catch(e=>{network=null;throw e});}
 function resetBrief() {briefRequest?.abort();briefRequest=null;$('brief').disabled=false;$('cancel').hidden=true;$('brief-text').hidden=true;}
+function invalidate(message) {
+  plan=null;trace=[];showTrace([]);
+  $('daystamp').textContent='—';
+  $('plan-results').hidden=$('all-windows').hidden=$('export').hidden=true;
+  $('brief').disabled=true;
+  $('error').textContent=message;$('error').hidden=false;
+}
 async function refresh(){
   const now=++revision;resetBrief();$('network-status').textContent='';$('calendar-status').textContent='';$('error').hidden=true;
-  if(!controlsValid()){$('error').textContent='Choose a valid UTC date from 1901 through 2099.';$('error').hidden=false;return;}
+  if(!controlsValid())return invalidate('Choose a valid UTC date from '+$('date').min+' through '+$('date').max+'.');
   const v=options();
   const qs=new URLSearchParams({a:v.siteA,b:v.siteB,date:v.date,depth:String(v.threshold)});history.replaceState(null,'','?'+qs+location.hash);
-  try {plan=planDay(v.date,v.siteA,v.siteB,v.threshold);showPlan();}
-  catch(e){$('error').textContent=e.message;$('error').hidden=false;return;}
+  try {plan=planDay(v.date,v.siteA,v.siteB,v.threshold);$('plan-results').hidden=false;showPlan();}
+  catch(e){return invalidate(e.message);}
   trace=[];showTrace([]);
   try {
     const api=await moduleForNetwork();
@@ -79,17 +93,23 @@ async function refresh(){
     if(result.peerNote)$('network-status').textContent=[result.peerNote.label,result.peerNote.advice].filter(Boolean).join(' · ');
   }catch(e){if(now===revision)$('network-status').textContent='Network unavailable. Local solar calculations are shown. '+e.message;}
 }
+form.addEventListener('input',()=>{if(!controlsValid())refresh();});
 form.addEventListener('change',refresh);form.addEventListener('submit',e=>{e.preventDefault();refresh()});
 cursor.oninput=displayPlot;
-chart.addEventListener('pointerdown',e=>{cursor.value=String(Math.round(1439*chartFraction(chart,e.clientX)));displayPlot()});
+chart.addEventListener('pointerdown',e=>{cursor.value=String(Number(cursor.max)*chartFraction(chart,e.clientX));displayPlot()});
 new ResizeObserver(displayPlot).observe(chart);
 $('next').onclick=()=>{
   if(!controlsValid())return;
-  const v=options(), next=nextOpportunity(v.date,v.siteA,v.siteB,v.threshold,30);
-  if(next){$('date').value=next.date;refresh()}else{$('error').textContent='No shared window of at least one minute in the next 30 UTC dates.';$('error').hidden=false}
+  const v=options(), days=searchDays(v.date,$('date').max);
+  const next=nextOpportunity(v.date,v.siteA,v.siteB,v.threshold,days);
+  if(next){$('date').value=next.date;refresh()}
+  else {
+    $('error').textContent=days?'No shared window of at least one minute through the next '+days+' UTC date(s).':'This is the last supported UTC date.';
+    $('error').hidden=false;
+  }
 };
 $('export').onclick=()=>{
-  const w=plan?.longest;if(!w||!controlsValid())return;
+  const w=plan?.longest;if(!w||!windowLabels(w).exportable||!controlsValid())return;
   const iso=ms=>new Date(Math.round(ms/1000)*1000).toISOString().replace(/[-:]/g,'').replace('.000','');
   const title='Night Window · '+plan.a.name+' and '+plan.b.name;
   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Night Window//Observing Planner//EN','BEGIN:VEVENT',

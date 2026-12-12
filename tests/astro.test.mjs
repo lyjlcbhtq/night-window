@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SITES,solarAltitude,planDay,nextOpportunity,formatLocal} from '../astro.mjs';
+import {SITES,solarAltitude,planDay,nextOpportunity,formatLocal,windowLabels,searchDays} from '../astro.mjs';
 
 const minute=60_000, day=1440*minute;
 const time=iso=>Date.parse(iso);
@@ -108,6 +108,28 @@ test('IANA local time permits different dates and honours northern/southern DST'
   assert.equal(formatLocal(winter,'los-angeles'),'2026-12-11 11:00');
   assert.equal(formatLocal(summer,'los-angeles'),'2026-07-01 12:00');
   for(const site of SITES) assert.match(formatLocal(winter,site),/^2026-12-1[12] \d{2}:\d{2}$/);
+});
+
+test('short shared windows keep distinct clock readings and the correct midnight date',()=>{
+  const p=planDay('2026-02-13','new-york','sydney');
+  const labels=windowLabels(p.longest);
+  assert.equal(labels.utc,'10:20:17 – 10:20:22 UTC');
+  assert.equal(labels.local(p.a),'02-13 05:20:17 → 05:20:22');
+  assert.equal(labels.amount,5);
+  assert.equal(labels.seconds,true);
+  const last=planDay('2026-02-12','london','new-york').shared.at(-1);
+  assert.equal(windowLabels(last).utc,'23:59:35 – 00:00:00 UTC (+1 day)');
+  const normal=windowLabels(planDay('2026-12-11','xiangtan','london').longest);
+  assert.equal(normal.utc,'17:55 – 21:46 UTC');
+  assert.equal(normal.local('xiangtan'),'12-12 01:55 → 05:46');
+  assert.equal(windowLabels({start:0,end:200,minutes:200/minute}).exportable,false);
+});
+
+test('the next window search cannot navigate past the last supported date',()=>{
+  const max='2099-12-30';
+  assert.equal(searchDays('2026-12-11',max),30);
+  assert.equal(searchDays('2099-12-29',max),1);
+  assert.equal(nextOpportunity(max,'xiangtan','london',-18,searchDays(max,max)),null);
 });
 
 test('bad dates, coordinates and thresholds are not silently normalised',()=>{

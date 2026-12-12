@@ -138,13 +138,36 @@ export function nextOpportunity(date,a,b,threshold=-18,days=30,thresholdB=thresh
   return null;
 }
 
-export function formatLocal(ms,site) {
+export function formatLocal(ms,site,seconds=false) {
   const {zone}=getSite(site);
   if (typeof zone!=='string' || !zone || !Number.isFinite(ms)) throw new RangeError('Expected a site time zone and UTC epoch.');
   if (!zones.has(zone)) zones.set(zone,new Intl.DateTimeFormat('en-GB',{
     timeZone:zone, calendar:'gregory', numberingSystem:'latn',year:'numeric',
-    month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+    month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
   }));
   const p=Object.fromEntries(zones.get(zone).formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
-  return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute;
+  return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute+(seconds?':'+p.second:'');
+}
+
+// Use seconds for brief intersections, including windows clipped near UTC midnight.
+export function windowLabels(window) {
+  const seconds = window.minutes < 1;
+  const unit = seconds ? 1000 : MINUTE;
+  const round = ms => Math.round(ms/unit)*unit;
+  const start = round(window.start), end = round(window.end);
+  const clock = ms => new Date(ms).toISOString().slice(11,seconds?19:16);
+  const nextDay = isoDay(end) !== isoDay(start);
+  const utc = (start === end ? 'Near '+clock(start) : clock(start)+' – '+clock(end)) +
+    ' UTC' + (nextDay ? ' (+1 day)' : '');
+  const local = site => {
+    const a = formatLocal(start,site,seconds).slice(5), b = formatLocal(end,site,seconds).slice(5);
+    if (start === end) return 'Near '+a;
+    return a+' → '+(a.slice(0,5) === b.slice(0,5) ? b.slice(6) : b);
+  };
+  const amount = seconds ? Math.round(window.minutes*60) || '<1' : Math.round(window.minutes);
+  return {utc, local, amount, seconds, exportable: start !== end};
+}
+
+export function searchDays(date, maxDate) {
+  return Math.max(0,Math.min(30,(dateStart(maxDate)-dateStart(date))/DAY));
 }

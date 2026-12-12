@@ -20,13 +20,13 @@
     <label><span>Darkness threshold</span><select id="threshold"><option value="-18">Astronomical · −18°</option><option value="-12">Nautical · −12°</option><option value="-6">Civil · −6°</option></select></label>
   </form>
   <div id="error" class="error" role="alert" hidden></div>
-  <div class="spread">
+  <div class="spread" id="plan-results">
     <section class="chart-card" aria-labelledby="chart-heading"><header><div><p class="eyebrow">Solar altitude</p><h2 id="chart-heading">Across the meridian</h2></div><div class="legend"><span><i class="swatch first"></i><span id="legend-a">Station A</span></span><span><i class="swatch second"></i><span id="legend-b">Station B</span></span></div></header>
       <canvas id="chart" aria-label="Solar altitude across a UTC day. The highlighted band marks the shared darkness interval; exact times are listed next to this chart."></canvas>
       <div class="scrub"><input type="range" id="cursor" min="0" max="1439" step="1" value="1140" aria-label="Inspect time in UTC"><output id="reading" for="cursor"></output></div>
     </section>
     <section class="result" aria-labelledby="result-heading"><div><p class="eyebrow"><span class="orb" aria-hidden="true"></span> Shared darkness</p><h2 id="result-heading">Best window</h2>
-      <div class="duration" id="duration">—</div><p class="utcspan" id="utcspan">Calculating solar crossings…</p></div>
+      <div class="duration" id="duration">—</div><p class="utcspan" id="utcspan" role="status">Calculating solar crossings…</p></div>
       <div id="local-times"></div><div class="actions"><button id="export" type="button">Save calendar event <span aria-hidden="true">↗</span></button><button id="next" type="button" class="subtle">Find next window</button></div><p id="calendar-status" role="status"></p>
     </section>
   </div>
